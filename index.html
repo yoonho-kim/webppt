@@ -1,0 +1,1478 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S-Care — 신한DS 자체 AI 기반 장애 대응 에이전트</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/geist@1.3.1/dist/fonts/geist-sans/style.min.css">
+<style>
+  :root {
+    --bg: #FFFFFF;
+    --ink: #0D0D0D;
+    --secondary: #5D5D5D;
+    --muted: #8F8F8F;
+    --border: #ECECEC;
+    --surface: #F7F7F8;
+    --dark-bg: #05070D;
+    --dark-black: #000000;
+    --dark-border: rgba(255, 255, 255, 0.12);
+    --dark-muted: rgba(255, 255, 255, 0.62);
+    --astra: #4C7DFF;
+    --sol: #FFB347;
+    --light-gold: #FFE2B0;
+    --radius-card: 20px;
+    --radius-input: 24px;
+    --radius-pill: 999px;
+    --pad-x: 64px;
+    --nav-h: 60px;
+    --font-sans: "Geist", "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "Consolas", "SFMono-Regular", monospace;
+    --card-shadow: 0 2px 14px rgba(13, 13, 13, 0.04);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #111111;
+    color: #EEEEEE;
+    font-family: var(--font-sans);
+    font-weight: 400;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* 16:9 Presentation Shell (matches OpenAI_GPT-6.2_Astra_소개.html) */
+  #wrap {
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 44px;
+    background: #111111;
+    overflow: hidden;
+  }
+  body.notes #wrap { right: 340px; }
+  body.full #wrap { bottom: 0; }
+
+  #stage {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 1280px;
+    height: 720px;
+    transform-origin: center center;
+    background: #FFFFFF;
+    color: var(--ink);
+    overflow: hidden;
+    box-shadow: 0 12px 48px rgba(0, 0, 0, 0.55);
+  }
+
+  /* View Transitions */
+  ::view-transition-group(root) {
+    animation-duration: 0.4s;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  ::view-transition-old(root) { animation: vt-out 0.25s ease forwards; }
+  ::view-transition-new(root) { animation: vt-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+  @keyframes vt-out { to { opacity: 0; } }
+  @keyframes vt-in { from { opacity: 0; } }
+
+  /* Bottom Viewer Bar */
+  #bar {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: 44px;
+    background: #1C1C1C;
+    border-top: 1px solid #333333;
+    padding: 0 12px;
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    z-index: 50;
+  }
+  body.full #bar { display: none; }
+  #bar button {
+    height: 30px;
+    margin: 7px 4px 0 0;
+    padding: 0 12px;
+    border: 1px solid #444444;
+    border-radius: 6px;
+    background: #2A2A2A;
+    color: #EEEEEE;
+    font: inherit;
+    cursor: pointer;
+    vertical-align: top;
+  }
+  #bar button:hover { background: #3A3A3A; }
+  #bar .count {
+    display: inline-block;
+    min-width: 64px;
+    text-align: center;
+    line-height: 44px;
+    color: #BBBBBB;
+    vertical-align: top;
+    font-variant-numeric: tabular-nums;
+  }
+  #bar .name {
+    display: inline-block;
+    line-height: 44px;
+    margin-left: 10px;
+    color: #999999;
+    vertical-align: top;
+  }
+  #bar .right { float: right; }
+
+  /* Notes Drawer */
+  #notes {
+    position: absolute;
+    right: 0; top: 0; bottom: 44px;
+    width: 340px;
+    background: #1C1C1C;
+    border-left: 1px solid #333333;
+    padding: 20px;
+    overflow: auto;
+    display: none;
+    line-height: 1.65;
+    font-size: 14px;
+    color: #EEEEEE;
+    z-index: 45;
+  }
+  body.notes #notes { display: block; }
+  body.full #notes { bottom: 0; }
+
+  /* Grid Overview */
+  #grid {
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 44px;
+    background: #111111;
+    overflow: auto;
+    display: none;
+    padding: 28px 36px;
+    z-index: 48;
+  }
+  body.grid #grid { display: block; }
+  body.full #grid { bottom: 0; }
+  .thumb-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 18px;
+    margin-top: 16px;
+  }
+  .th {
+    border: 2px solid #333333;
+    border-radius: 10px;
+    background: #1A1A1A;
+    color: #DDDDDD;
+    padding: 18px;
+    aspect-ratio: 16 / 9;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    cursor: pointer;
+    text-align: left;
+  }
+  .th.cur { border-color: var(--astra); }
+  .th:hover { border-color: #666666; }
+
+  /* Top Navigation inside 16:9 Stage (60px) */
+  .topbar {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: var(--nav-h);
+    padding: 0 var(--pad-x);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 30;
+    background: rgba(255, 255, 255, 0.9);
+    border-bottom: 1px solid var(--border);
+    transition: background 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+  }
+  #stage.is-dark .topbar {
+    background: rgba(5, 7, 13, 0.88);
+    border-bottom-color: var(--dark-border);
+    color: #FFFFFF;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 600;
+    font-size: 16px;
+    letter-spacing: -0.02em;
+    cursor: pointer;
+  }
+  .brand-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--astra); }
+  .brand-tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+  }
+  #stage.is-dark .brand-tag { color: var(--dark-muted); border-color: var(--dark-border); }
+
+  .nav-center { display: flex; align-items: center; gap: 4px; }
+  .nav-item {
+    background: transparent;
+    border: none;
+    color: var(--secondary);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 6px 11px;
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+  }
+  .nav-item:hover { background: var(--surface); color: var(--ink); }
+  .nav-item.active { background: var(--ink); color: #FFFFFF; }
+  #stage.is-dark .nav-item { color: var(--dark-muted); }
+  #stage.is-dark .nav-item:hover { background: rgba(255,255,255,0.08); color: #FFFFFF; }
+  #stage.is-dark .nav-item.active { background: #FFFFFF; color: #0D0D0D; }
+
+  .pill-btn {
+    height: 34px;
+    padding: 0 16px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--ink);
+    background: var(--ink);
+    color: #FFFFFF;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .pill-btn.ghost {
+    background: transparent;
+    color: var(--ink);
+    border-color: var(--border);
+  }
+  #stage.is-dark .pill-btn { background: #FFFFFF; color: #0D0D0D; border-color: #FFFFFF; }
+  #stage.is-dark .pill-btn.ghost { background: transparent; color: #FFFFFF; border-color: var(--dark-border); }
+
+  /* Slides inside 1280x720 Stage */
+  .slide {
+    position: absolute;
+    inset: var(--nav-h) 0 0 0;
+    display: none;
+    padding: 32px var(--pad-x) 32px;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--ink);
+  }
+  .slide.active {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .slide.dark { background: var(--dark-bg); color: #FFFFFF; }
+  .slide.black { background: var(--dark-black); color: #FFFFFF; }
+
+  h1, h2, h3 { font-weight: 600; letter-spacing: -0.03em; line-height: 1.12; }
+  .slide-kicker {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.02em;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .slide.dark .slide-kicker, .slide.black .slide-kicker { color: var(--dark-muted); }
+  .kicker-badge { width: 6px; height: 6px; border-radius: 50%; background: var(--astra); display: inline-block; }
+  .kicker-badge.sol { background: var(--sol); }
+  .slide-title { font-size: 38px; max-width: 820px; }
+  .slide-sub { margin-top: 8px; font-size: 15px; color: var(--secondary); max-width: 680px; }
+  .slide.dark .slide-sub, .slide.black .slide-sub { color: var(--dark-muted); }
+  .limit-note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .num { font-variant-numeric: tabular-nums; }
+  .mono { font-family: var(--font-mono); }
+
+  .card {
+    background: #FFFFFF;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    box-shadow: var(--card-shadow);
+    padding: 22px;
+  }
+  .card.surface { background: var(--surface); box-shadow: none; }
+  .slide.dark .card, .slide.black .card {
+    background: rgba(255, 255, 255, 0.03);
+    border-color: var(--dark-border);
+    box-shadow: none;
+    color: #FFFFFF;
+  }
+
+  /* Slide 1 */
+  .s1-grid {
+    display: grid;
+    grid-template-columns: 1.25fr 0.75fr;
+    gap: 28px;
+    align-items: center;
+    flex: 1;
+    min-height: 0;
+  }
+  .s1-main { display: flex; flex-direction: column; gap: 16px; }
+  .prompt-box {
+    background: #FFFFFF;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-input);
+    box-shadow: 0 4px 24px rgba(13, 13, 13, 0.06);
+    padding: 14px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .prompt-row { display: flex; align-items: center; gap: 10px; }
+  .prompt-input {
+    flex: 1; border: none; outline: none;
+    font-family: var(--font-sans); font-size: 15px; color: var(--ink); background: transparent;
+  }
+  .prompt-send {
+    width: 34px; height: 34px; border-radius: 50%; border: none;
+    background: var(--ink); color: #FFFFFF; font-size: 15px; cursor: pointer;
+    display: grid; place-items: center; flex-shrink: 0;
+  }
+  .chips-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    padding: 6px 13px; border-radius: var(--radius-pill);
+    border: 1px solid var(--border); background: var(--surface);
+    color: var(--ink); font-family: var(--font-sans); font-size: 12.5px; font-weight: 500; cursor: pointer;
+  }
+  .chip:hover { background: #EFEFF1; }
+
+  .stream-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 150px;
+  }
+  .stream-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+  .shimmer-text {
+    font-weight: 500; color: var(--secondary);
+    background: linear-gradient(90deg, #5D5D5D 0%, #0D0D0D 50%, #5D5D5D 100%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text; background-clip: text;
+  }
+  .shimmer-text.thinking { color: transparent; animation: shimmer 1.4s linear infinite; }
+  @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+
+  .steps-inline { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--muted); }
+  .step-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: var(--radius-pill);
+    border: 1px solid var(--border); background: #FFFFFF;
+  }
+  .step-pill.done { color: var(--ink); border-color: #D0DDFD; background: #F3F6FF; }
+  .stream-output { font-size: 14px; line-height: 1.55; color: var(--ink); min-height: 44px; }
+  .tok { display: inline; }
+  .stream-output.show-tokens .tok {
+    background: rgba(76, 125, 255, 0.12);
+    border: 1px solid rgba(76, 125, 255, 0.32);
+    border-radius: 4px;
+    padding: 0 2px;
+    margin-right: 2px;
+  }
+
+  .switch-wrap { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--secondary); cursor: pointer; }
+  .switch { position: relative; width: 34px; height: 20px; border-radius: var(--radius-pill); background: #D9D9DC; transition: background 0.2s ease; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #FFFFFF; transition: transform 0.2s ease; }
+  .switch.on { background: var(--ink); }
+  .switch.on::after { transform: translateX(14px); }
+
+  .orbit-card {
+    position: relative;
+    height: 360px;
+    border-radius: var(--radius-card);
+    background: var(--dark-bg);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .orbit-card canvas { width: 100%; height: 100%; display: block; }
+  .orbit-caption {
+    position: absolute; left: 18px; bottom: 14px; right: 18px;
+    display: flex; justify-content: space-between; font-size: 12px; color: rgba(255,255,255,0.72); pointer-events: none;
+  }
+
+  .marquee-wrap { border-top: 1px solid var(--border); padding-top: 10px; overflow: hidden; white-space: nowrap; }
+  .marquee-track { display: inline-flex; gap: 30px; animation: marquee 24s linear infinite; font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+  @keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+  /* Slide 2 */
+  .s2-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 28px; flex: 1; align-items: center; }
+  .blur-sentence { font-size: 28px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.35; margin-bottom: 20px; }
+  .blur-word { display: inline-block; margin-right: 0.26em; filter: blur(8px); opacity: 0.15; transform: translateY(6px); transition: filter 0.55s ease, opacity 0.55s ease, transform 0.55s ease; }
+  .blur-word.on { filter: blur(0); opacity: 1; transform: translateY(0); }
+  .shape-box { display: flex; align-items: center; gap: 20px; padding: 18px 22px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); }
+  .morph-shape { width: 54px; height: 54px; background: var(--ink); flex-shrink: 0; }
+  .slider-input { width: 100%; accent-color: var(--ink); cursor: pointer; }
+  .principles-card { display: flex; flex-direction: column; gap: 16px; }
+  .tab-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tab-pill { padding: 7px 13px; border-radius: var(--radius-pill); border: 1px solid var(--border); background: #FFFFFF; color: var(--secondary); font-size: 13px; font-weight: 500; cursor: pointer; }
+  .tab-pill.active { background: var(--ink); color: #FFFFFF; border-color: var(--ink); }
+  .progress-rail { height: 3px; width: 100%; background: var(--border); border-radius: var(--radius-pill); overflow: hidden; }
+  .progress-fill { height: 100%; width: 0%; background: var(--astra); }
+
+  /* Slide 3 */
+  .s3-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 10px; }
+  .bento-card { position: relative; overflow: hidden; cursor: pointer; transition: transform 0.2s ease, border-color 0.2s ease; --mx: 50%; --my: 50%; }
+  .bento-card::before { content: ""; position: absolute; inset: 0; background: radial-gradient(240px circle at var(--mx) var(--my), rgba(76, 125, 255, 0.13), transparent 65%); opacity: 0; transition: opacity 0.2s ease; pointer-events: none; }
+  .bento-card:hover::before { opacity: 1; }
+  .bento-card:hover { transform: translateY(-2px); border-color: #D4D4D8; }
+  .bento-tag { font-family: var(--font-mono); font-size: 11px; color: var(--astra); margin-bottom: 8px; }
+  .bento-card h3 { font-size: 18px; margin-bottom: 8px; }
+  .bento-card p { font-size: 13.5px; color: var(--secondary); }
+  .s3-bottom { display: grid; grid-template-columns: 1.35fr 0.65fr; gap: 20px; margin-top: 16px; align-items: stretch; }
+  .bar-row { display: grid; grid-template-columns: 130px 1fr 70px; align-items: center; gap: 14px; margin-top: 12px; font-size: 13px; }
+  .bar-track { height: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-pill); overflow: hidden; }
+  .bar-fill { height: 100%; width: 0%; border-radius: var(--radius-pill); transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1); }
+  .bar-fill.manual { background: #BDBDC2; }
+  .bar-fill.scare { background: var(--astra); }
+
+  .bento-modal {
+    position: absolute; inset: 0; z-index: 70;
+    background: rgba(13, 13, 13, 0.48); backdrop-filter: blur(6px);
+    display: none; align-items: center; justify-content: center; padding: 40px;
+  }
+  .bento-modal.open { display: flex; }
+  .bento-modal-box { width: 660px; background: #FFFFFF; border: 1px solid var(--border); border-radius: 24px; padding: 32px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.16); color: var(--ink); }
+
+  /* Slide 4 */
+  .s4-layout { display: grid; grid-template-columns: 200px 1fr 90px; gap: 24px; flex: 1; min-height: 0; margin-top: 12px; }
+  .toc-rail { position: relative; padding-left: 22px; border-left: 1px solid var(--dark-border); display: flex; flex-direction: column; gap: 18px; height: fit-content; }
+  .sun-dot { position: absolute; left: -6px; top: 4px; width: 11px; height: 11px; border-radius: 50%; background: var(--sol); box-shadow: 0 0 12px var(--light-gold); transition: top 0.25s ease; }
+  .toc-link { font-size: 13px; color: var(--dark-muted); cursor: pointer; }
+  .toc-link.active { color: #FFFFFF; font-weight: 600; }
+  .s4-scroll { overflow-y: auto; padding-right: 12px; display: flex; flex-direction: column; gap: 12px; }
+  .s4-scroll::-webkit-scrollbar { width: 5px; }
+  .s4-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 99px; }
+  .pipe-item { border: 1px solid var(--dark-border); border-radius: var(--radius-card); padding: 16px 20px; background: rgba(255,255,255,0.03); cursor: pointer; }
+  .pipe-item.open { border-color: rgba(76, 125, 255, 0.6); }
+  .pipe-head { display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 600; }
+  .pipe-body { display: none; margin-top: 8px; font-size: 13px; color: var(--dark-muted); line-height: 1.6; }
+  .pipe-item.open .pipe-body { display: block; }
+  .ruler { border-left: 1px solid var(--dark-border); padding-left: 14px; display: flex; flex-direction: column; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; color: var(--dark-muted); }
+  .ruler-mark.active { color: var(--sol); font-weight: 600; }
+
+  /* Slide 5 */
+  .s5-top { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 10px; }
+  .odo-val { font-size: 36px; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .ctx-wrap { position: relative; flex: 1; min-height: 240px; margin-top: 16px; border: 1px solid var(--dark-border); border-radius: var(--radius-card); overflow: hidden; background: #04060B; }
+  .ctx-wrap canvas { width: 100%; height: 100%; display: block; cursor: ew-resize; }
+  .ctx-hud { position: absolute; top: 14px; left: 18px; right: 18px; display: flex; justify-content: space-between; font-size: 12px; color: var(--dark-muted); pointer-events: none; }
+
+  /* Slide 6 */
+  .s6-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; flex: 1; align-items: center; }
+  .gauge-card { position: relative; overflow: hidden; padding: 28px; }
+  .scan-beam { position: absolute; top: 0; bottom: 0; width: 80px; background: linear-gradient(90deg, transparent, rgba(76, 125, 255, 0.14), transparent); animation: scan 3.6s ease-in-out infinite; pointer-events: none; }
+  @keyframes scan { 0% { left: -80px; } 100% { left: 100%; } }
+  .scale-track { position: relative; height: 14px; border-radius: var(--radius-pill); background: rgba(255,255,255,0.08); border: 1px solid var(--dark-border); margin: 28px 0 18px; }
+  .scale-needle { position: absolute; top: -7px; width: 28px; height: 28px; border-radius: 50%; background: var(--sol); border: 3px solid #05070D; transform: translateX(-50%); left: 64%; }
+  .sev-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .sev-btn { padding: 10px 8px; border-radius: var(--radius-pill); border: 1px solid var(--dark-border); background: transparent; color: #FFFFFF; font-size: 13px; font-weight: 500; cursor: pointer; }
+  .sev-btn.active { background: #FFFFFF; color: #0D0D0D; border-color: #FFFFFF; }
+
+  /* Slide 7 */
+  .s7-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; flex: 1; align-items: stretch; }
+  .calc-stack { height: 22px; border-radius: var(--radius-pill); background: var(--surface); border: 1px solid var(--border); overflow: hidden; display: flex; margin: 16px 0; }
+  .stack-a { background: var(--astra); height: 100%; transition: width 0.25s ease; }
+  .stack-b { background: var(--sol); height: 100%; transition: width 0.25s ease; }
+  .balance-stage { display: flex; flex-direction: column; justify-content: space-between; }
+  .beam-wrap { position: relative; height: 120px; display: flex; align-items: center; justify-content: center; }
+  .beam { width: 82%; height: 6px; background: var(--ink); border-radius: var(--radius-pill); position: relative; transform-origin: center center; }
+  .beam-pan { position: absolute; top: -28px; padding: 4px 10px; border-radius: var(--radius-pill); font-size: 11px; font-weight: 600; border: 1px solid var(--border); background: #FFFFFF; }
+  .beam-pan.left { left: 0; color: var(--astra); }
+  .beam-pan.right { right: 0; color: #B86B00; }
+  .fulcrum { position: absolute; bottom: 26px; width: 0; height: 0; border-left: 10px solid transparent; border-right: 10px solid transparent; border-bottom: 16px solid var(--ink); }
+  .q-list { display: flex; flex-direction: column; gap: 8px; }
+  .q-item { display: flex; justify-content: space-between; align-items: center; font-size: 13px; padding: 8px 12px; background: var(--surface); border-radius: 12px; cursor: pointer; }
+
+  /* Slide 8 */
+  .s8-wrap { position: relative; }
+  #cloudCanvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+  .s8-content { position: relative; z-index: 1; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 20px; flex: 1; max-width: 680px; }
+  .mag-row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .mag-btn { transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1); }
+
+  @media print {
+    html, body { overflow: visible; height: auto; background: #FFFFFF; }
+    #bar, #notes, #grid { display: none !important; }
+    #wrap { position: static; }
+    #stage { position: static; transform: none !important; width: 100%; height: auto; box-shadow: none; }
+    .slide { position: static; display: flex !important; page-break-after: always; min-height: 100vh; }
+    @page { size: landscape; margin: 0; }
+  }
+</style>
+</head>
+<body>
+
+<div id="wrap">
+  <div id="stage">
+    <header class="topbar">
+      <div class="brand" id="brandHome">
+        <span class="brand-dot"></span>
+        <span>S-Care</span>
+        <span class="brand-tag">ShinhanDS AI</span>
+      </div>
+      <nav class="nav-center" id="topNav"></nav>
+      <button class="pill-btn" id="btnTopCta">도입 시뮬레이션</button>
+    </header>
+
+    <!-- SLIDE 1 -->
+    <section class="slide active" data-title="S-Care 소개" data-dark="false">
+      <div>
+        <div class="slide-kicker"><span class="kicker-badge"></span> 01 / SHINHAN DS PRIVATE AI AGENT</div>
+        <h1 class="slide-title">장애 신호를 읽고, 즉시 전파하고, 빠르게 조치합니다</h1>
+        <p class="slide-sub">신한DS 자체 AI 기반 장애 대응 에이전트 S-Care는 장애 문자와 문의에서 원인을 찾고 관련자 전파와 초동 조치를 연결합니다.</p>
+      </div>
+
+      <div class="s1-grid">
+        <div class="s1-main">
+          <div class="prompt-box">
+            <div class="prompt-row">
+              <input type="text" class="prompt-input" id="s1Input" placeholder="">
+              <button class="prompt-send" id="s1Send" title="전송">↑</button>
+            </div>
+            <div class="chips-row">
+              <button class="chip" data-preset="sms">[긴급] 코어뱅킹 DB 커넥션 풀 92% 임계치 초과</button>
+              <button class="chip" data-preset="api">결제 게이트웨이 504 타임아웃 조치 방법 알려줘</button>
+              <button class="chip" data-preset="batch">야간 정산 배치 메모리 지연 담당자 전파해줘</button>
+            </div>
+          </div>
+
+          <div class="stream-panel">
+            <div class="stream-head">
+              <span class="shimmer-text" id="s1Status">칩을 누르거나 장애 내용을 입력해 보세요</span>
+              <label class="switch-wrap" id="tokenSwitchWrap">
+                <span>조각 보기</span>
+                <span class="switch" id="tokenSwitch"></span>
+              </label>
+            </div>
+            <div class="steps-inline" id="s1Steps">
+              <span class="step-pill" data-step="0">○ 장애 문자 파싱</span>
+              <span class="step-pill" data-step="1">○ 유사 장애 매칭</span>
+              <span class="step-pill" data-step="2">○ 관련자 전파</span>
+              <span class="step-pill" data-step="3">○ 처리방안 생성</span>
+            </div>
+            <div class="stream-output" id="s1Output">신한DS 내부망에 배포된 자체 AI가 장애 이력과 운영 매뉴얼을 기반으로 정확한 처리방안을 제시합니다.</div>
+          </div>
+        </div>
+
+        <div class="orbit-card" id="orbitCard1" title="클릭하면 입자가 흩어졌다가 궤도로 복귀합니다">
+          <canvas id="orbitCanvas1"></canvas>
+          <div class="orbit-caption">
+            <span class="mono">S-Care Core · Alert Pulse</span>
+            <span>클릭하여 파동 테스트</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="marquee-wrap">
+        <div class="marquee-track">
+          <span>ShinhanDS-AI-Core</span><span>·</span>
+          <span>S-Care-Triage</span><span>·</span>
+          <span>S-Care-Dispatch</span><span>·</span>
+          <span>S-Care-AutoFix</span><span>·</span>
+          <span>SMS-Parser-v2</span><span>·</span>
+          <span>ITSM-Bridge</span><span>·</span>
+          <span>Log-Vector-Index</span><span>·</span>
+          <span>ShinhanDS-AI-Core</span><span>·</span>
+          <span>S-Care-Triage</span><span>·</span>
+          <span>S-Care-Dispatch</span><span>·</span>
+          <span>S-Care-AutoFix</span><span>·</span>
+          <span>SMS-Parser-v2</span><span>·</span>
+          <span>ITSM-Bridge</span><span>·</span>
+          <span>Log-Vector-Index</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 2 -->
+    <section class="slide" data-title="핵심 원칙" data-dark="false">
+      <div>
+        <div class="slide-kicker"><span class="kicker-badge"></span> 02 / CORE PRINCIPLES</div>
+        <h2 class="slide-title">정확한 처리와 빠른 대응의 균형</h2>
+      </div>
+
+      <div class="s2-grid">
+        <div>
+          <div class="blur-sentence" id="blurSentence"></div>
+          <div class="shape-box">
+            <div class="morph-shape" id="morphShape"></div>
+            <div style="flex:1">
+              <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:500;margin-bottom:8px;">
+                <span>정밀한 원인 진단 (직각)</span>
+                <span class="num mono" id="morphPct">50%</span>
+                <span>신속한 상황 전파 (원)</span>
+              </div>
+              <input type="range" min="0" max="100" value="50" class="slider-input" id="morphSlider">
+            </div>
+          </div>
+          <p class="limit-note">한계 명시: 자동 복구 명령은 사전 검증된 표준 플레이북 항목에 한해 실행되며, 고위험 작업은 담당자 승인을 거칩니다.</p>
+        </div>
+
+        <div class="card principles-card">
+          <div class="tab-pills" id="principleTabs">
+            <button class="tab-pill active" data-idx="0">01 정확한 진단</button>
+            <button class="tab-pill" data-idx="1">02 즉각 전파</button>
+            <button class="tab-pill" data-idx="2">03 빠른 초동조치</button>
+            <button class="tab-pill" data-idx="3">04 보안과 한계</button>
+          </div>
+          <div class="progress-rail"><div class="progress-fill" id="principleBar"></div></div>
+          <div id="principleBody" style="min-height: 130px;">
+            <h3 id="pTitle" style="font-size:20px;margin-bottom:8px;">장애 문자와 로그를 구조화해 원인을 짚습니다</h3>
+            <p id="pDesc" style="font-size:14px;color:var(--secondary);line-height:1.65;">비정형 장애 문자에서 영향 시스템, 오류 코드, 발생 시각을 추출하고 신한DS 내부 장애 지식 베이스와 대조합니다.</p>
+          </div>
+        </div>
+      </div>
+
+      <div style="font-size:12px;color:var(--muted);">S-Care 원칙은 내부 보안 규정과 ITSM 승인 체계를 그대로 따릅니다.</div>
+    </section>
+
+    <!-- SLIDE 3 -->
+    <section class="slide" data-title="핵심 기능" data-dark="false">
+      <div>
+        <div class="slide-kicker"><span class="kicker-badge"></span> 03 / KEY CAPABILITIES</div>
+        <h2 class="slide-title">장애 인지부터 전파·조치까지 하나의 흐름</h2>
+      </div>
+
+      <div class="s3-grid">
+        <div class="card bento-card" data-modal="0">
+          <div class="bento-tag">CAPABILITY 01</div>
+          <h3>장애 문자·문의 즉시 해석</h3>
+          <p>수신된 장애 문자나 채팅 문의를 분석해 영향 범위와 핵심 원인을 2초 내 요약합니다. 눌러서 상세 보기.</p>
+        </div>
+        <div class="card bento-card" data-modal="1">
+          <div class="bento-tag">CAPABILITY 02</div>
+          <h3>관련자 자동 전파</h3>
+          <p>시스템별 담당자·유관 부서를 자동 식별해 표준 장애 공지와 처리 가이드를 동시에 발송합니다. 눌러서 상세 보기.</p>
+        </div>
+        <div class="card bento-card" data-modal="2">
+          <div class="bento-tag">CAPABILITY 03</div>
+          <h3>신속한 초동 처리 실행</h3>
+          <p>시스템 장애 감지 시 재기동·트래픽 우회·캐시 정리 등 검증된 조치를 빠르게 수행합니다. 눌러서 상세 보기.</p>
+        </div>
+      </div>
+
+      <div class="s3-bottom">
+        <div class="card surface">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:15px;">평균 초동 대응 시간 비교 (내부 시나리오 기준)</strong>
+            <span class="mono" style="font-size:12px;color:var(--astra);">4분의 1 수준 단축</span>
+          </div>
+          <div class="bar-row">
+            <span>기존 수동 대응</span>
+            <div class="bar-track"><div class="bar-fill manual" id="barManual"></div></div>
+            <span class="num mono">42분</span>
+          </div>
+          <div class="bar-row">
+            <span>S-Care 에이전트</span>
+            <div class="bar-track"><div class="bar-fill scare" id="barScare"></div></div>
+            <span class="num mono">10분</span>
+          </div>
+        </div>
+
+        <div class="orbit-card" id="orbitCard3" style="height:136px;">
+          <canvas id="orbitCanvas3"></canvas>
+          <div class="orbit-caption"><span class="mono">ShinhanDS AI Engine</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 4 -->
+    <section class="slide dark" data-title="대응 파이프라인" data-dark="true">
+      <div>
+        <div class="slide-kicker"><span class="kicker-badge sol"></span> 04 / ARCHITECTURE & PIPELINE</div>
+        <h2 class="slide-title">신한DS 자체 AI 기반 4단계 장애 처리 흐름</h2>
+      </div>
+
+      <div class="s4-layout">
+        <aside class="toc-rail" id="s4Toc">
+          <div class="sun-dot" id="sunDot"></div>
+          <div class="toc-link active" data-target="0">1. 신호 수집·파싱</div>
+          <div class="toc-link" data-target="1">2. 자체 AI 원인 추론</div>
+          <div class="toc-link" data-target="2">3. 관련자 다중 전파</div>
+          <div class="toc-link" data-target="3">4. 초동 조치·검증</div>
+        </aside>
+
+        <div class="s4-scroll" id="s4Scroll">
+          <div class="pipe-item open" data-idx="0">
+            <div class="pipe-head"><span>01. 장애 문자·모니터링 신호 수집</span><span class="mono" style="font-size:12px;color:var(--sol);">+0.4s</span></div>
+            <div class="pipe-body">SMS 장애 문자, ITSM 티켓, APM 경보를 단일 정규화 스키마로 변환합니다. 중복 경보는 동일 사건 ID로 묶어 알림 피로를 줄입니다.</div>
+          </div>
+          <div class="pipe-item" data-idx="1">
+            <div class="pipe-head"><span>02. 신한DS 자체 AI 원인·해결책 매칭</span><span class="mono" style="font-size:12px;color:var(--astra);">+1.8s</span></div>
+            <div class="pipe-body">외부 반출 없이 사내 GPU 클러스터의 신한DS 자체 AI가 과거 장애 보고서와 운영 매뉴얼을 검색해 근거 기반 처리방안을 도출합니다.</div>
+          </div>
+          <div class="pipe-item" data-idx="2">
+            <div class="pipe-head"><span>03. 담당자 식별 및 상황 전파</span><span class="mono" style="font-size:12px;color:var(--sol);">+2.5s</span></div>
+            <div class="pipe-body">서비스 구성도(CMDB)를 조회해 주담당자·백업 담당자·유관 팀에 장애 내용, 예상 영향, 권장 조치 순서를 즉시 전달합니다.</div>
+          </div>
+          <div class="pipe-item" data-idx="3">
+            <div class="pipe-head"><span>04. 표준 플레이북 실행 및 정상화 확인</span><span class="mono" style="font-size:12px;color:var(--astra);">+6.0s</span></div>
+            <div class="pipe-body">사전 승인된 조치(세션 정리, 인스턴스 전환, 헬스체크)를 실행하고 지표가 정상 범위로 돌아오는지 검증한 뒤 종료 보고를 작성합니다.</div>
+          </div>
+        </div>
+
+        <div class="ruler" id="s4Ruler">
+          <span class="ruler-mark active" data-r="0">T+0.4s</span>
+          <span class="ruler-mark" data-r="1">T+1.8s</span>
+          <span class="ruler-mark" data-r="2">T+2.5s</span>
+          <span class="ruler-mark" data-r="3">T+6.0s</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 5 -->
+    <section class="slide black" data-title="성능과 컨텍스트" data-dark="true">
+      <div>
+        <div class="slide-kicker"><span class="kicker-badge"></span> 05 / CONTEXT & PERFORMANCE</div>
+        <h2 class="slide-title">대규모 장애 이력을 한 번에 읽는 정밀도</h2>
+      </div>
+
+      <div class="s5-top">
+        <div class="card">
+          <div style="font-size:13px;color:var(--dark-muted);">원인 매칭 정확도</div>
+          <div class="odo-val num" id="odoAcc">98.4%</div>
+        </div>
+        <div class="card">
+          <div style="font-size:13px;color:var(--dark-muted);">문자 해석 · 전파 지연</div>
+          <div class="odo-val num" id="odoLat">1.8초</div>
+        </div>
+        <div class="card">
+          <div style="font-size:13px;color:var(--dark-muted);">탐색 로그 창</div>
+          <div class="odo-val num" id="odoCtx">272K</div>
+        </div>
+      </div>
+
+      <div class="ctx-wrap" id="ctxWrap">
+        <canvas id="ctxCanvas"></canvas>
+        <div class="ctx-hud">
+          <span>1,050개 점 (점 1개 = 장애 로그 1,000토큰) · 좌우로 드래그해 물결과 임계선(272K)을 확인하세요</span>
+          <span class="mono num" id="ctxReadout">선택 구간: 272K · 매칭률 98.4%</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 6 -->
+    <section class="slide dark" data-title="위험 등급 기준" data-dark="true">
+      <div>
+        <div class="slide-kicker"><span class="kicker-badge sol"></span> 06 / SEVERITY & GUARDRAILS</div>
+        <h2 class="slide-title">장애 등급에 따라 전파 범위와 자동화 수준을 나눕니다</h2>
+      </div>
+
+      <div class="s6-grid">
+        <div class="card gauge-card">
+          <div class="scan-beam"></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="mono" style="font-size:12px;color:var(--sol);" id="sevCode">SEVERITY P2 · 긴급</span>
+            <span style="font-size:12px;color:var(--dark-muted);">등급을 눌러 용수철 반응을 확인하세요</span>
+          </div>
+          <div class="scale-track">
+            <div class="scale-needle" id="sevNeedle"></div>
+          </div>
+          <div class="sev-btns" id="sevBtns">
+            <button class="sev-btn" data-sev="0">P4 정보</button>
+            <button class="sev-btn" data-sev="1">P3 주의</button>
+            <button class="sev-btn active" data-sev="2">P2 긴급</button>
+            <button class="sev-btn" data-sev="3">P1 치명</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 id="sevTitle" style="font-size:22px;margin-bottom:10px;">P2 긴급: 핵심 업무 지연 · 즉시 전파 및 반자동 조치</h3>
+          <p id="sevDesc" style="font-size:14px;color:var(--dark-muted);line-height:1.65;margin-bottom:14px;">시스템 담당자와 팀장에게 3초 내 전파되며, S-Care가 원인 로그와 복구 스크립트를 준비해 원클릭 승인을 요청합니다.</p>
+          <div class="mono" id="sevMeta" style="font-size:12px;color:var(--astra);">전파 대상: 주/부 담당자 + 파트장 · 자동 실행: 읽기 전용 진단 + 승인 후 복구</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 7 -->
+    <section class="slide" data-title="도입 효과 계산" data-dark="false">
+      <div>
+        <div class="slide-kicker"><span class="kicker-badge"></span> 07 / IMPACT & POLICY BALANCE</div>
+        <h2 class="slide-title">운영 규모별 절감 시간과 자동화 기준</h2>
+      </div>
+
+      <div class="s7-grid">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <strong>월간 장애 · 문의 건수</strong>
+            <span class="num mono" id="calcCountLabel">120건 / 월</span>
+          </div>
+          <input type="range" min="20" max="400" step="10" value="120" class="slider-input" id="calcSlider">
+
+          <div style="display:flex;gap:18px;margin-top:16px;">
+            <label class="switch-wrap">
+              <span class="switch on" id="swNight"></span>
+              <span>야간·휴일 자동 전파</span>
+            </label>
+            <label class="switch-wrap">
+              <span class="switch on" id="swAuto"></span>
+              <span>표준 플레이북 초동조치</span>
+            </label>
+          </div>
+
+          <div class="calc-stack">
+            <div class="stack-a" id="stackSaved" style="width:76%"></div>
+            <div class="stack-b" id="stackRemain" style="width:24%"></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--secondary);">
+            <span>절감 시간: <strong class="num" id="savedHours" style="color:var(--ink);">64시간/월</strong></span>
+            <span>기존 대비: <strong class="num" id="savedPct" style="color:var(--astra);">76% 단축</strong></span>
+          </div>
+        </div>
+
+        <div class="card balance-stage">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>운영 정책 저울 (질문 3개)</strong>
+            <span class="mono" id="balanceLabel" style="font-size:12px;color:var(--secondary);">균형 모드</span>
+          </div>
+          <div class="beam-wrap">
+            <div class="beam" id="balanceBeam">
+              <span class="beam-pan left">정확성 · 승인</span>
+              <span class="beam-pan right">속도 · 자동화</span>
+            </div>
+            <div class="fulcrum"></div>
+          </div>
+          <div class="q-list">
+            <label class="q-item">
+              <span>1. 금융 원장 DB 변경은 반드시 사람 승인을 거칩니까?</span>
+              <input type="checkbox" class="bal-q" data-weight="-1" checked>
+            </label>
+            <label class="q-item">
+              <span>2. 단순 웹/API 세션 재기동은 즉시 자동 실행합니까?</span>
+              <input type="checkbox" class="bal-q" data-weight="1" checked>
+            </label>
+            <label class="q-item">
+              <span>3. 야간 P2 이상 장애는 전파와 동시에 진단을 시작합니까?</span>
+              <input type="checkbox" class="bal-q" data-weight="1">
+            </label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 8 -->
+    <section class="slide s8-wrap" data-title="마무리" data-dark="false">
+      <canvas id="cloudCanvas"></canvas>
+      <div class="s8-content">
+        <div class="slide-kicker"><span class="kicker-badge"></span> 08 / SHINHAN DS · S-CARE</div>
+        <h2 class="slide-title">장애 없는 서비스의 시작,<br>신한DS 자체 AI 에이전트 S-Care</h2>
+        <p class="slide-sub" style="color:var(--ink);">장애 문자가 도착한 순간부터 관련자 전파와 시스템 초동 조치까지, 가장 정확하고 빠른 기준을 현장에 적용합니다.</p>
+        <div class="mag-row">
+          <button class="pill-btn mag-btn" id="btnRestart">처음 화면에서 다시 체험하기</button>
+          <button class="pill-btn ghost mag-btn" id="btnOpenGrid2" style="background:rgba(255,255,255,0.75);">전체 슬라이드 보기</button>
+        </div>
+        <div class="prompt-box" style="width:100%;max-width:560px;">
+          <div class="prompt-row">
+            <input type="text" class="prompt-input" id="s8Input" placeholder="예: 우리 팀 장애 대응 시나리오로 S-Care 적용 범위 문의하기">
+            <button class="prompt-send" id="s8Send">→</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bento Modal inside Stage -->
+    <div class="bento-modal" id="bentoModal">
+      <div class="bento-modal-box">
+        <div class="bento-tag" id="modalTag">CAPABILITY</div>
+        <h3 id="modalTitle" style="font-size:24px;margin-bottom:12px;"></h3>
+        <p id="modalBody" style="font-size:15px;color:var(--secondary);line-height:1.7;margin-bottom:22px;"></p>
+        <button class="pill-btn" id="modalClose">닫기</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="notes"></div>
+
+<div id="grid">
+  <div style="display:flex;justify-content:space-between;align-items:center;">
+    <h3 style="font-size:18px;">전체 슬라이드 목록 (16:9 · 8장)</h3>
+    <button id="closeGrid" style="height:30px;padding:0 12px;border:1px solid #444;border-radius:6px;background:#2A2A2A;color:#EEE;cursor:pointer;">닫기</button>
+  </div>
+  <div class="thumb-grid" id="thumbGrid"></div>
+</div>
+
+<div id="bar">
+  <button id="bPrev" title="이전 (←)">◀</button><button id="bNext" title="다음 (→)">▶</button>
+  <span class="count" id="count">1 / 8</span>
+  <span class="name" id="name">S-Care 소개</span>
+  <span class="right">
+    <button id="bGrid" title="슬라이드 목록 (G)">목록</button>
+    <button id="bNotes" title="발표자 메모 (N)">메모</button>
+    <button id="bFull" title="전체 화면 (F)">전체 화면</button>
+  </span>
+</div>
+
+<script>
+(() => {
+  const wrap = document.getElementById("wrap");
+  const stage = document.getElementById("stage");
+  const slides = Array.from(document.querySelectorAll(".slide"));
+  const topNav = document.getElementById("topNav");
+  const thumbGrid = document.getElementById("thumbGrid");
+  const countEl = document.getElementById("count");
+  const nameEl = document.getElementById("name");
+  const notesEl = document.getElementById("notes");
+  let cur = 0;
+  let stageScale = 1;
+
+  function fitStage() {
+    const ww = wrap.clientWidth;
+    const wh = wrap.clientHeight;
+    stageScale = Math.min(ww / 1280, wh / 720);
+    stage.style.transform = `translate(-50%, -50%) scale(${stageScale})`;
+  }
+  window.addEventListener("resize", fitStage);
+  fitStage();
+
+  const NOTES = [
+    "1장: S-Care 첫 화면입니다. 상단 칩을 클릭해 장애 문자가 입력되고 신한DS 자체 AI가 4단계를 거쳐 스트리밍으로 처리방안을 내놓는 과정을 시연하세요. '조각 보기' 스위치로 토큰 단위 생성도 확인할 수 있습니다.",
+    "2장: 정밀한 원인 진단(직각)과 신속한 상황 전파(원)의 균형을 슬라이더로 보여줍니다. 우측 4대 원칙 탭은 자동 순환하며 보안과 자동 조치의 한계를 함께 설명합니다.",
+    "3장: 3가지 핵심 기능 벤토 카드를 클릭하면 화면 전환과 함께 상세 설명이 열립니다. 하단 막대는 기존 42분 대비 10분으로 단축된 초동 대응 시간을 보여줍니다.",
+    "4장: 신한DS 자체 AI 파이프라인입니다. 내부 스크롤을 내리면 왼쪽 목차의 해 모양 점이 따라 내려오고, 각 단계를 클릭해 상세 설명을 펼칠 수 있습니다.",
+    "5장: 1,050개 점(점 1개 = 1,000토큰) 캔버스를 좌우로 드래그하면 파동이 일며 272K 지점 이후 매칭 정확도가 상승하는 모습을 보여줍니다.",
+    "6장: P1~P4 위험 등급을 클릭하면 용수철 물리 효과로 바늘이 이동하며 등급별 전파 범위와 자동화 가드레일을 설명합니다.",
+    "7장: 월간 장애 건수와 스위치를 조절해 절감 시간을 실시간 계산하고, 3개 정책 질문으로 정확성 vs 속도 저울을 기울여 보세요.",
+    "8장: WebGL 파스텔 구름 배경과 자석 버튼으로 마무리합니다."
+  ];
+
+  slides.forEach((s, i) => {
+    const title = s.dataset.title || `장 ${i + 1}`;
+    const btn = document.createElement("button");
+    btn.className = "nav-item" + (i === 0 ? " active" : "");
+    btn.textContent = `${i + 1}. ${title}`;
+    btn.onclick = () => goSlide(i);
+    topNav.appendChild(btn);
+
+    const th = document.createElement("button");
+    th.className = "th" + (i === 0 ? " cur" : "");
+    th.innerHTML = `<span class="mono" style="font-size:11px;color:var(--astra);">SLIDE 0${i + 1}</span><strong style="font-size:15px;">${title}</strong>`;
+    th.onclick = () => { document.body.classList.remove("grid"); goSlide(i); };
+    thumbGrid.appendChild(th);
+  });
+
+  function applySlideState(idx) {
+    cur = Math.max(0, Math.min(slides.length - 1, idx));
+    slides.forEach((s, i) => s.classList.toggle("active", i === cur));
+    Array.from(topNav.children).forEach((b, i) => b.classList.toggle("active", i === cur));
+    Array.from(thumbGrid.children).forEach((t, i) => t.classList.toggle("cur", i === cur));
+    const isDark = slides[cur].dataset.dark === "true";
+    stage.classList.toggle("is-dark", isDark);
+    countEl.textContent = `${cur + 1} / ${slides.length}`;
+    nameEl.textContent = slides[cur].dataset.title || "";
+    notesEl.innerHTML = `<h4 style="margin-bottom:10px;font-size:15px;">발표자 메모 — ${cur + 1}장</h4><p>${NOTES[cur]}</p>`;
+
+    if (cur === 1) runBlurReveal();
+    if (cur === 2) animateBars();
+    if (cur === 4) animateOdometer();
+  }
+
+  function goSlide(idx) {
+    if (idx === cur || idx < 0 || idx >= slides.length) return;
+    if (document.startViewTransition) {
+      document.startViewTransition(() => applySlideState(idx));
+    } else {
+      applySlideState(idx);
+    }
+  }
+
+  document.getElementById("bPrev").onclick = () => goSlide(cur - 1);
+  document.getElementById("bNext").onclick = () => goSlide(cur + 1);
+  document.getElementById("brandHome").onclick = () => goSlide(0);
+  document.getElementById("btnTopCta").onclick = () => goSlide(6);
+  document.getElementById("btnRestart").onclick = () => goSlide(0);
+  document.getElementById("bGrid").onclick = () => document.body.classList.toggle("grid");
+  document.getElementById("btnOpenGrid2").onclick = () => document.body.classList.add("grid");
+  document.getElementById("closeGrid").onclick = () => document.body.classList.remove("grid");
+  document.getElementById("bNotes").onclick = () => {
+    document.body.classList.toggle("notes");
+    fitStage();
+  };
+  document.getElementById("bFull").onclick = () => {
+    document.body.classList.toggle("full");
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+    setTimeout(fitStage, 60);
+  };
+
+  window.addEventListener("keydown", (e) => {
+    if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+    if (e.key === "ArrowRight" || e.key === "PageDown") goSlide(cur + 1);
+    if (e.key === "ArrowLeft" || e.key === "PageUp") goSlide(cur - 1);
+    if (e.key.toLowerCase() === "g") document.body.classList.toggle("grid");
+    if (e.key.toLowerCase() === "n") { document.body.classList.toggle("notes"); fitStage(); }
+    if (e.key.toLowerCase() === "f") document.getElementById("bFull").click();
+    if (e.key === "Escape") {
+      document.body.classList.remove("grid");
+      document.getElementById("bentoModal").classList.remove("open");
+    }
+  });
+
+  /* EFFECT 1, 2, 3 */
+  const s1Input = document.getElementById("s1Input");
+  const placeholders = [
+    "[긴급] 코어뱅킹 DB 커넥션 풀 임계치 92% 초과",
+    "결제 API 504 타임아웃 발생, 원인과 담당자 알려줘",
+    "야간 배치 서버 메모리 지연 초동 조치 방법 확인"
+  ];
+  let phIdx = 0, phChar = 0, phDel = false;
+  setInterval(() => {
+    if (document.activeElement === s1Input || s1Input.value) return;
+    const target = placeholders[phIdx];
+    if (!phDel) {
+      phChar++;
+      s1Input.placeholder = target.slice(0, phChar);
+      if (phChar >= target.length) setTimeout(() => { phDel = true; }, 1100);
+    } else {
+      phChar--;
+      s1Input.placeholder = target.slice(0, phChar);
+      if (phChar <= 0) { phDel = false; phIdx = (phIdx + 1) % placeholders.length; }
+    }
+  }, 55);
+
+  const PRESETS = {
+    sms: ["신한DS", "자체", "AI가", "코어뱅킹", "DB", "커넥션", "풀", "92%", "초과", "문자를", "분류했습니다.", "DBA", "정현우", "책임과", "미들웨어팀에", "상황을", "전파하고,", "유휴", "세션", "정리", "플레이북(PB-104)을", "즉시", "제안했습니다."],
+    api: ["결제", "게이트웨이", "504", "오류는", "외부", "PG", "연동", "지연", "패턴과", "97.8%", "일치합니다.", "결제운영팀", "전체", "전파", "완료", "후", "서킷", "브레이커", "우회", "경로를", "활성화할", "수", "있습니다."],
+    batch: ["야간", "정산", "배치", "힙", "메모리", "점유율", "상승을", "감지했습니다.", "배치", "담당자", "3명에게", "우선", "전파했으며,", "안전", "체크포인트", "저장", "후", "재할당", "조치를", "준비했습니다."]
+  };
+
+  let streamTimer = null;
+  function runStream(presetKey, customText) {
+    clearInterval(streamTimer);
+    const status = document.getElementById("s1Status");
+    const out = document.getElementById("s1Output");
+    const stepPills = Array.from(document.querySelectorAll("#s1Steps .step-pill"));
+    stepPills.forEach(p => { p.classList.remove("done"); p.textContent = "○ " + p.textContent.slice(2); });
+    status.textContent = "신한DS 자체 AI가 분석 중";
+    status.classList.add("thinking");
+    out.innerHTML = "";
+
+    let stepIdx = 0;
+    const stepTimer = setInterval(() => {
+      if (stepIdx < stepPills.length) {
+        const p = stepPills[stepIdx];
+        p.classList.add("done");
+        p.textContent = "✓ " + p.textContent.slice(2);
+        stepIdx++;
+      } else clearInterval(stepTimer);
+    }, 300);
+
+    const tokens = PRESETS[presetKey] || ["입력하신", `"${customText}"`, "내용을", "신한DS", "자체", "AI가", "해석했습니다.", "관련", "시스템", "담당자에게", "전파하고", "표준", "대응", "가이드를", "연결했습니다."];
+    let t = 0;
+    setTimeout(() => {
+      status.classList.remove("thinking");
+      status.textContent = "조치 방안 및 전파 완료";
+      streamTimer = setInterval(() => {
+        if (t >= tokens.length) { clearInterval(streamTimer); return; }
+        const span = document.createElement("span");
+        span.className = "tok";
+        span.textContent = tokens[t] + " ";
+        out.appendChild(span);
+        t++;
+      }, 65);
+    }, 1050);
+  }
+
+  document.querySelectorAll(".chip").forEach(btn => {
+    btn.onclick = () => { s1Input.value = btn.textContent; runStream(btn.dataset.preset); };
+  });
+  document.getElementById("s1Send").onclick = () => {
+    const val = s1Input.value.trim() || placeholders[phIdx];
+    s1Input.value = val;
+    runStream(null, val);
+  };
+  document.getElementById("tokenSwitchWrap").onclick = () => {
+    document.getElementById("tokenSwitch").classList.toggle("on");
+    document.getElementById("s1Output").classList.toggle("show-tokens");
+  };
+
+  /* EFFECT 4 */
+  function initOrbit(canvasId, cardId) {
+    const canvas = document.getElementById(canvasId);
+    const card = document.getElementById(cardId);
+    if (!canvas || !card) return;
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width = card.clientWidth;
+    const h = canvas.height = card.clientHeight;
+    let mx = 0, my = 0, scatter = 0;
+
+    const stars = Array.from({ length: 78 }, (_, i) => ({
+      angle: Math.random() * Math.PI * 2,
+      radius: 26 + Math.random() * 135,
+      speed: 0.003 + Math.random() * 0.008,
+      size: 1 + Math.random() * 2,
+      color: i % 3 === 0 ? "#FFB347" : (i % 5 === 0 ? "#FFE2B0" : "#4C7DFF")
+    }));
+
+    card.addEventListener("mousemove", e => {
+      const r = card.getBoundingClientRect();
+      mx = ((e.clientX - r.left) / r.width - 0.5) * 24;
+      my = ((e.clientY - r.top) / r.height - 0.5) * 24;
+    });
+    card.addEventListener("click", () => { scatter = 1; });
+
+    function draw() {
+      ctx.fillStyle = "rgba(5, 7, 13, 0.25)";
+      ctx.fillRect(0, 0, w, h);
+      const cx = w / 2 + mx * 0.4;
+      const cy = h / 2 + my * 0.4;
+      const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 40);
+      g.addColorStop(0, "#FFE2B0");
+      g.addColorStop(0.4, "rgba(255, 179, 71, 0.45)");
+      g.addColorStop(1, "rgba(76, 125, 255, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(cx, cy, 40, 0, Math.PI * 2); ctx.fill();
+
+      scatter *= 0.93;
+      stars.forEach((s, idx) => {
+        s.angle += s.speed;
+        const r = s.radius * (1 + scatter * 0.85);
+        const x = cx + Math.cos(s.angle) * r;
+        const y = cy + Math.sin(s.angle) * (r * 0.58);
+        ctx.fillStyle = s.color;
+        ctx.beginPath(); ctx.arc(x, y, s.size, 0, Math.PI * 2); ctx.fill();
+        if (idx % 12 === 0) {
+          ctx.strokeStyle = "rgba(255, 226, 176, 0.55)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x - 5, y); ctx.lineTo(x + 5, y);
+          ctx.moveTo(x, y - 5); ctx.lineTo(x, y + 5);
+          ctx.stroke();
+        }
+      });
+      requestAnimationFrame(draw);
+    }
+    draw();
+  }
+  initOrbit("orbitCanvas1", "orbitCard1");
+  initOrbit("orbitCanvas3", "orbitCard3");
+
+  /* EFFECT 6 & 7 */
+  const blurText = "신한DS 자체 AI가 장애 신호를 읽고 정확한 조치와 빠른 전파를 동시에 실행합니다.";
+  const blurEl = document.getElementById("blurSentence");
+  blurText.split(" ").forEach(word => {
+    const span = document.createElement("span");
+    span.className = "blur-word";
+    span.textContent = word;
+    blurEl.appendChild(span);
+  });
+  function runBlurReveal() {
+    const words = Array.from(blurEl.children);
+    words.forEach(w => w.classList.remove("on"));
+    words.forEach((w, i) => setTimeout(() => w.classList.add("on"), 90 * i));
+  }
+
+  const morphSlider = document.getElementById("morphSlider");
+  const morphShape = document.getElementById("morphShape");
+  const morphPct = document.getElementById("morphPct");
+  morphSlider.oninput = () => {
+    const v = morphSlider.value;
+    morphShape.style.borderRadius = (v * 0.5) + "%";
+    morphPct.textContent = v + "%";
+  };
+
+  const PRINCIPLES = [
+    { t: "장애 문자와 로그를 구조화해 원인을 짚습니다", d: "비정형 장애 문자에서 영향 시스템, 오류 코드, 발생 시각을 추출하고 신한DS 내부 장애 지식 베이스와 대조합니다." },
+    { t: "관련 담당자를 찾아 3초 안에 전파합니다", d: "구성관리(CMDB)와 교대 근무표를 연계해 주담당자·백업 담당자·유관 팀에 요약본과 조치 가이드를 동시에 보냅니다." },
+    { t: "검증된 플레이북으로 초동 조치를 실행합니다", d: "세션 정리, 캐시 초기화, 트래픽 우회 등 반복 가능한 복구 절차를 빠르게 실행해 장애 지속 시간을 줄입니다." },
+    { t: "사내 폐쇄망 보안과 승인 원칙을 지킵니다", d: "신한DS 자체 AI로 데이터가 외부로 나가지 않으며, 원장 DB 변경 등 고위험 작업은 반드시 담당자 승인을 거칩니다." }
+  ];
+  let pIdx = 0, pProg = 0;
+  const pTabs = Array.from(document.querySelectorAll("#principleTabs .tab-pill"));
+  const pBar = document.getElementById("principleBar");
+  function setPrinciple(i) {
+    pIdx = i; pProg = 0;
+    pTabs.forEach((b, k) => b.classList.toggle("active", k === i));
+    document.getElementById("pTitle").textContent = PRINCIPLES[i].t;
+    document.getElementById("pDesc").textContent = PRINCIPLES[i].d;
+  }
+  pTabs.forEach(b => b.onclick = () => setPrinciple(Number(b.dataset.idx)));
+  setInterval(() => {
+    if (cur !== 1) return;
+    pProg += 2;
+    if (pProg >= 100) setPrinciple((pIdx + 1) % PRINCIPLES.length);
+    pBar.style.width = pProg + "%";
+  }, 90);
+
+  /* EFFECT 8 & 9 */
+  const MODAL_DATA = [
+    { tag: "CAPABILITY 01 · PARSING", title: "장애 문자·문의 즉시 해석", body: "SMS 경보, 사내 메신저 문의, 모니터링 웹훅을 수신 즉시 파싱합니다. 신한DS 자체 AI가 오류 코드와 과거 유사 장애를 대조해 핵심 원인과 체크리스트를 2초 안에 정리합니다." },
+    { tag: "CAPABILITY 02 · DISPATCH", title: "관련자 자동 전파", body: "장애 시스템에 연결된 담당자와 유관 부서를 자동으로 찾아 표준화된 장애 공지문을 발송합니다. 담당자는 별도 검색 없이 바로 처리방안을 확인합니다." },
+    { tag: "CAPABILITY 03 · ACTION", title: "신속한 초동 처리 실행", body: "시스템 장애 감지 시 사전 승인된 표준 플레이북(세션 정리, 서비스 재기동, 우회 라우팅)을 즉시 실행하거나 원클릭 승인 요청으로 복구 시간을 줄입니다." }
+  ];
+  document.querySelectorAll(".bento-card").forEach(card => {
+    card.addEventListener("mousemove", e => {
+      const r = card.getBoundingClientRect();
+      card.style.setProperty("--mx", ((e.clientX - r.left) / stageScale) + "px");
+      card.style.setProperty("--my", ((e.clientY - r.top) / stageScale) + "px");
+    });
+    card.addEventListener("click", () => {
+      const d = MODAL_DATA[Number(card.dataset.modal)];
+      const openModal = () => {
+        document.getElementById("modalTag").textContent = d.tag;
+        document.getElementById("modalTitle").textContent = d.title;
+        document.getElementById("modalBody").textContent = d.body;
+        document.getElementById("bentoModal").classList.add("open");
+      };
+      if (document.startViewTransition) document.startViewTransition(openModal);
+      else openModal();
+    });
+  });
+  document.getElementById("modalClose").onclick = () => document.getElementById("bentoModal").classList.remove("open");
+
+  function animateBars() {
+    const m = document.getElementById("barManual");
+    const s = document.getElementById("barScare");
+    m.style.width = "0%"; s.style.width = "0%";
+    requestAnimationFrame(() => { m.style.width = "88%"; s.style.width = "21%"; });
+  }
+
+  /* EFFECT 10 & 11 */
+  const s4Scroll = document.getElementById("s4Scroll");
+  const pipeItems = Array.from(document.querySelectorAll(".pipe-item"));
+  const tocLinks = Array.from(document.querySelectorAll("#s4Toc .toc-link"));
+  const rulerMarks = Array.from(document.querySelectorAll("#s4Ruler .ruler-mark"));
+  const sunDot = document.getElementById("sunDot");
+
+  pipeItems.forEach((item, i) => {
+    item.onclick = () => {
+      pipeItems.forEach((p, k) => p.classList.toggle("open", k === i ? !p.classList.contains("open") : false));
+      setTocActive(i);
+    };
+  });
+  tocLinks.forEach((l, i) => l.onclick = () => {
+    pipeItems[i].scrollIntoView({ behavior: "smooth", block: "nearest" });
+    setTocActive(i);
+  });
+  function setTocActive(i) {
+    tocLinks.forEach((l, k) => l.classList.toggle("active", k === i));
+    rulerMarks.forEach((r, k) => r.classList.toggle("active", k === i));
+    sunDot.style.top = (4 + i * 37) + "px";
+  }
+  s4Scroll.addEventListener("scroll", () => {
+    const ratio = s4Scroll.scrollTop / Math.max(1, s4Scroll.scrollHeight - s4Scroll.clientHeight);
+    setTocActive(Math.min(3, Math.floor(ratio * 3.99)));
+  });
+
+  /* EFFECT 12 */
+  function animateOdometer() {
+    const acc = document.getElementById("odoAcc");
+    const lat = document.getElementById("odoLat");
+    let frame = 0;
+    const id = setInterval(() => {
+      frame++;
+      const p = frame / 18;
+      acc.textContent = (85 + 13.4 * p).toFixed(1) + "%";
+      lat.textContent = (4.2 - 2.4 * p).toFixed(1) + "초";
+      if (frame >= 18) clearInterval(id);
+    }, 30);
+  }
+
+  (() => {
+    const canvas = document.getElementById("ctxCanvas");
+    const wrapEl = document.getElementById("ctxWrap");
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width = 1152;
+    const h = canvas.height = 320;
+    let dragX = 0.26, wave = 0, dragging = false;
+
+    canvas.addEventListener("mousedown", () => dragging = true);
+    window.addEventListener("mouseup", () => dragging = false);
+    canvas.addEventListener("mousemove", e => {
+      if (!dragging) return;
+      const r = wrapEl.getBoundingClientRect();
+      dragX = Math.max(0.05, Math.min(0.98, (e.clientX - r.left) / r.width));
+      wave = 1;
+      const kVal = Math.round(dragX * 1050);
+      const acc = Math.min(99.6, 94.0 + (kVal / 1050) * 5.6).toFixed(1);
+      document.getElementById("odoCtx").textContent = kVal + "K";
+      document.getElementById("odoAcc").textContent = acc + "%";
+      document.getElementById("ctxReadout").textContent = `선택 구간: ${kVal}K · 매칭률 ${acc}%`;
+    });
+
+    function draw() {
+      ctx.clearRect(0, 0, w, h);
+      const cols = 50, rows = 21;
+      const padX = 24, padY = 48;
+      const dx = (w - padX * 2) / (cols - 1);
+      const dy = (h - padY - 18) / (rows - 1);
+      const lineX = padX + dragX * (w - padX * 2);
+      wave *= 0.94;
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const x = padX + c * dx;
+          const dist = Math.abs(x - lineX);
+          const y = padY + r * dy + Math.sin(c * 0.4 + Date.now() * 0.005) * wave * Math.max(0, 1 - dist / 140) * 10;
+          ctx.fillStyle = x <= lineX ? "#4C7DFF" : "rgba(255,255,255,0.18)";
+          ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.strokeStyle = "#FFB347";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(lineX, 36); ctx.lineTo(lineX, h - 10); ctx.stroke();
+      requestAnimationFrame(draw);
+    }
+    draw();
+  })();
+
+  /* EFFECT 13 */
+  const SEVS = [
+    { pos: 12, code: "SEVERITY P4 · 정보", title: "P4 정보: 단순 알림 · 요약 저장 및 주간 리포트", desc: "즉시 전파 없이 일일 운영 요약에 기록되며, 유사 문의 발생 시 참고 근거로 활용됩니다.", meta: "전파 대상: 대시보드 기록 · 자동 실행: 로그 아카이빙" },
+    { pos: 37, code: "SEVERITY P3 · 주의", title: "P3 주의: 경미한 지연 · 담당자 알림 및 진단 실행", desc: "주담당자 메신저로 원인과 권장 점검 명령을 전달합니다.", meta: "전파 대상: 주담당자 · 자동 실행: 읽기 전용 상태 점검" },
+    { pos: 64, code: "SEVERITY P2 · 긴급", title: "P2 긴급: 핵심 업무 지연 · 즉시 전파 및 반자동 조치", desc: "시스템 담당자와 팀장에게 3초 내 전파되며, S-Care가 원인 로그와 복구 스크립트를 준비해 원클릭 승인을 요청합니다.", meta: "전파 대상: 주/부 담당자 + 파트장 · 자동 실행: 진단 + 승인 후 복구" },
+    { pos: 89, code: "SEVERITY P1 · 치명", title: "P1 치명: 전사 서비스 영향 · 비상 연락망 동시 전파", desc: "관련 부서 전체와 관제실에 동시 경보를 발송하고, 사전 승인된 우회 플레이북을 즉시 제안·실행합니다.", meta: "전파 대상: 전 유관 팀 + 관제실 · 자동 실행: 비상 우회 + 실시간 브리핑" }
+  ];
+  let needlePos = 64, needleVel = 0, needleTarget = 64;
+  const needleEl = document.getElementById("sevNeedle");
+  document.querySelectorAll("#sevBtns .sev-btn").forEach(b => {
+    b.onclick = () => {
+      const i = Number(b.dataset.sev);
+      document.querySelectorAll("#sevBtns .sev-btn").forEach((x, k) => x.classList.toggle("active", k === i));
+      needleTarget = SEVS[i].pos;
+      document.getElementById("sevCode").textContent = SEVS[i].code;
+      document.getElementById("sevTitle").textContent = SEVS[i].title;
+      document.getElementById("sevDesc").textContent = SEVS[i].desc;
+      document.getElementById("sevMeta").textContent = SEVS[i].meta;
+    };
+  });
+  function tickSpring() {
+    needleVel = (needleVel + (needleTarget - needlePos) * 0.14) * 0.78;
+    needlePos += needleVel;
+    needleEl.style.left = needlePos + "%";
+    requestAnimationFrame(tickSpring);
+  }
+  tickSpring();
+
+  /* EFFECT 14 */
+  const calcSlider = document.getElementById("calcSlider");
+  const swNight = document.getElementById("swNight");
+  const swAuto = document.getElementById("swAuto");
+  function updateCalc() {
+    const cnt = Number(calcSlider.value);
+    document.getElementById("calcCountLabel").textContent = `${cnt}건 / 월`;
+    const ratio = 0.45 + (swNight.classList.contains("on") ? 0.15 : 0) + (swAuto.classList.contains("on") ? 0.16 : 0);
+    const saved = Math.round(cnt * 0.7 * ratio);
+    const pct = Math.round(ratio * 100);
+    document.getElementById("stackSaved").style.width = pct + "%";
+    document.getElementById("stackRemain").style.width = (100 - pct) + "%";
+    document.getElementById("savedHours").textContent = `${saved}시간/월`;
+    document.getElementById("savedPct").textContent = `${pct}% 단축`;
+  }
+  calcSlider.oninput = updateCalc;
+  [swNight, swAuto].forEach(sw => sw.onclick = () => { sw.classList.toggle("on"); updateCalc(); });
+  updateCalc();
+
+  let balAngle = 0, balVel = 0, balTarget = 0;
+  const beam = document.getElementById("balanceBeam");
+  function updateBalance() {
+    let sum = 0;
+    document.querySelectorAll(".bal-q").forEach(q => { if (q.checked) sum += Number(q.dataset.weight); });
+    balTarget = sum * 8;
+    document.getElementById("balanceLabel").textContent = sum === 0 ? "균형 모드" : (sum > 0 ? "속도·자동화 우위" : "정확성·승인 우위");
+  }
+  document.querySelectorAll(".bal-q").forEach(q => q.onchange = updateBalance);
+  updateBalance();
+  function tickBalance() {
+    balVel = (balVel + (balTarget - balAngle) * 0.12) * 0.82;
+    balAngle += balVel;
+    beam.style.transform = `rotate(${balAngle}deg)`;
+    requestAnimationFrame(tickBalance);
+  }
+  tickBalance();
+
+  /* EFFECT 15 */
+  (() => {
+    const canvas = document.getElementById("cloudCanvas");
+    const gl = canvas.getContext("webgl");
+    if (!gl) return;
+    const w = canvas.width = 1280;
+    const h = canvas.height = 660;
+    gl.viewport(0, 0, w, h);
+    let mx = 0.5, my = 0.5;
+
+    const vs = `attribute vec2 p; void main(){ gl_Position = vec4(p,0.0,1.0); }`;
+    const fs = `
+      precision mediump float;
+      uniform vec2 r; uniform vec2 m; uniform float t;
+      void main() {
+        vec2 uv = gl_FragCoord.xy / r;
+        float d1 = length(uv - vec2(0.25 + 0.1*sin(t*0.4), 0.7));
+        float d2 = length(uv - vec2(0.75 + 0.1*cos(t*0.3), 0.65));
+        float d3 = length(uv - m);
+        vec3 col = vec3(1.0);
+        col = mix(col, vec3(0.62, 0.77, 1.0), smoothstep(0.65, 0.0, d1) * 0.55);
+        col = mix(col, vec3(1.0, 0.79, 0.66), smoothstep(0.65, 0.0, d2) * 0.55);
+        col = mix(col, vec3(0.83, 0.74, 1.0), smoothstep(0.55, 0.0, d3) * 0.5);
+        col = mix(col, vec3(0.74, 0.92, 0.87), smoothstep(0.7, 0.0, length(uv - vec2(0.5, 0.2))) * 0.45);
+        gl_FragColor = vec4(col, 1.0);
+      }`;
+    function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }
+    const prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, "p");
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+    canvas.parentElement.addEventListener("mousemove", e => {
+      const r = canvas.getBoundingClientRect();
+      mx = (e.clientX - r.left) / r.width;
+      my = 1 - (e.clientY - r.top) / r.height;
+    });
+    const uR = gl.getUniformLocation(prog, "r");
+    const uM = gl.getUniformLocation(prog, "m");
+    const uT = gl.getUniformLocation(prog, "t");
+    function loop(now) {
+      if (cur === 7) {
+        gl.uniform2f(uR, w, h);
+        gl.uniform2f(uM, mx, my);
+        gl.uniform1f(uT, now * 0.001);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  })();
+
+  document.querySelectorAll(".mag-btn").forEach(btn => {
+    btn.addEventListener("mousemove", e => {
+      const r = btn.getBoundingClientRect();
+      const x = ((e.clientX - r.left) / stageScale - btn.offsetWidth / 2) * 0.25;
+      const y = ((e.clientY - r.top) / stageScale - btn.offsetHeight / 2) * 0.25;
+      btn.style.transform = `translate(${x}px, ${y}px)`;
+    });
+    btn.addEventListener("mouseleave", () => { btn.style.transform = "translate(0,0)"; });
+  });
+
+  document.getElementById("s8Send").onclick = () => {
+    const inp = document.getElementById("s8Input");
+    const val = inp.value.trim();
+    if (!val) return;
+    inp.value = "";
+    inp.placeholder = `전달 완료: "${val}" — S-Care 도입 검토 요청이 기록되었습니다.`;
+  };
+
+  applySlideState(0);
+})();
+</script>
+</body>
+</html>
